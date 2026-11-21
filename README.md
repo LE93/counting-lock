@@ -1,6 +1,6 @@
 # 🔐 Zahlenschloss Visualisierung
 
-Dieses Projekt zeigt, wie ein Zahlenschloss in verschiedenen Zahlensystemen (Dezimal, Binär, Hexadezimal) hochzählt.
+Dieses Projekt zeigt, wie ein Zahlenschloss in verschiedenen Zahlensystemen (Dezimal, Binär, Fünfer-, Achter- und Hexadezimalsystem) hochzählt.
 
 ## 🚀 Starten
 🔗 [GitHub Pages](https://le93.github.io/counting-lock/)

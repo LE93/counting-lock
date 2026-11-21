@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Counting Lock — Light Theme</title>
+<title>Zahlenschloss</title>
 <style>
   :root{
     --bg:#f7f9fb; 
@@ -39,7 +39,7 @@
   .wheel{
     display:flex; align-items:center; justify-content:center;
     background:var(--btn-bg); border:1px solid var(--btn-border); border-radius:10px;
-    min-height:72px; min-width:64px; padding:14px 8px; cursor:pointer; user-select:none;
+    min-height:72px; min-width:0; padding:14px 4px; cursor:pointer; user-select:none;
     font-size:clamp(26px, 6vw, 36px);
     font-variant-numeric:tabular-nums; letter-spacing:.02em; color:var(--ink);
   }
@@ -49,6 +49,11 @@
     padding:9px 12px; border-radius:8px; cursor:pointer; font-size:1rem;
   }
   .btn.toggle[aria-pressed="true"]{ border-color:var(--ring); background:#e6f2fa }
+  .hidden{display:none !important}
+  .basis-q{font-size:1.2rem; font-weight:600; color:var(--muted); padding:0 6px}
+  .dez{margin-top:12px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .opts{display:flex; gap:16px; margin-top:12px; flex-wrap:wrap; font-size:.95rem}
+  .opts label{display:flex; gap:6px; align-items:center; cursor:pointer}
   @media (prefers-reduced-motion:no-preference){
     .wheel.anim{ transition: transform .08s ease; }
     .wheel.bump{ transform: translateY(-2px); }
@@ -56,24 +61,35 @@
 </style>
 </head>
 <body>
-<main class="app" aria-label="Counting lock">
-  <div class="row" role="group" aria-label="Settings">
-    <label for="mode">Base:</label>
-    <select id="mode" aria-label="Choose number system">
-      <option value="dec">Decimal</option>
-      <option value="bin">Binary</option>
-      <option value="hex">Hexadecimal</option>
+<main class="app" aria-label="Zahlenschloss">
+  <div class="row" role="group" aria-label="Einstellungen">
+    <label for="mode">Basis:</label>
+    <select id="mode" aria-label="Zahlensystem wählen">
+      <option value="dec">Dezimal (10)</option>
+      <option value="bin">Binär (2)</option>
+      <option value="b5">Fünfersystem (5)</option>
+      <option value="oct">Achtersystem (8)</option>
+      <option value="hex">Hexadezimal (16)</option>
     </select>
-    <label for="digits">Wheels:</label>
-    <input id="digits" type="number" min="1" max="8" value="4" aria-label="Number of wheels" />
+    <span id="basisQ" class="basis-q hidden" aria-label="Basis verborgen">?</span>
+    <label for="digits">Rädchen:</label>
+    <input id="digits" type="number" min="1" max="8" value="4" aria-label="Anzahl Rädchen" />
   </div>
 
-  <section id="lock" class="lock" role="group" aria-label="Combination lock"></section>
+  <section id="lock" class="lock" role="group" aria-label="Zahlenschloss"></section>
 
-  <div class="controls" role="group" aria-label="Controls">
-    <button id="btnInc" class="btn" aria-label="Increment value by one">Increment</button>
-    <button id="btnReset" class="btn" aria-label="Reset to zero">Reset</button>
-    <button id="btnAuto" class="btn toggle" aria-pressed="false" aria-label="Toggle auto-play">Auto-Play</button>
+  <div class="controls" role="group" aria-label="Steuerung">
+    <button id="btnDec" class="btn" aria-label="Um eins zurückdrehen">−1</button>
+    <button id="btnInc" class="btn" aria-label="Um eins weiterdrehen">+1</button>
+    <button id="btnReset" class="btn" aria-label="Auf null zurücksetzen">Zurücksetzen</button>
+    <button id="btnAuto" class="btn toggle" aria-pressed="false" aria-label="Automatisch zählen">Automatisch</button>
+  </div>
+
+  <div id="dez" class="dez hidden">Dezimal: <span id="dezVal">0</span></div>
+
+  <div class="opts" role="group" aria-label="Optionen">
+    <label><input type="checkbox" id="optRaetsel" /> Basis verbergen</label>
+    <label><input type="checkbox" id="optDez" /> Dezimalwert zeigen</label>
   </div>
 </main>
 
@@ -81,12 +97,17 @@
 const BASES = {
   dec: { base: 10, symbols: [..."0123456789"] },
   bin: { base:  2, symbols: [..."01"] },
+  b5:  { base:  5, symbols: [..."01234"] },
+  oct: { base:  8, symbols: [..."01234567"] },
   hex: { base: 16, symbols: [..."0123456789ABCDEF"] }
 };
 let mode = "dec", digits = 4, value = 0, autoplayId = null, focusedIndex = 0;
 const $mode=document.getElementById("mode"), $digits=document.getElementById("digits"),
       $lock=document.getElementById("lock"), $btnInc=document.getElementById("btnInc"),
-      $btnReset=document.getElementById("btnReset"), $btnAuto=document.getElementById("btnAuto");
+      $btnReset=document.getElementById("btnReset"), $btnAuto=document.getElementById("btnAuto"),
+      $btnDec=document.getElementById("btnDec"), $basisQ=document.getElementById("basisQ"),
+      $optRaetsel=document.getElementById("optRaetsel"), $optDez=document.getElementById("optDez"),
+      $dez=document.getElementById("dez"), $dezVal=document.getElementById("dezVal");
 
 function digitsFromValue(v, base, pad){
   const out = new Array(pad).fill(0);
@@ -115,6 +136,7 @@ function setWheel(index, digitVal){
   bump(index);
 }
 function renderAllWheels(){
+  $dezVal.textContent = String(value);
   $lock.innerHTML = "";
   $lock.style.gridTemplateColumns = `repeat(${digits}, 1fr)`;
   const { symbols, base } = BASES[mode];
@@ -142,6 +164,7 @@ function updateWheel(index, digitVal){
   const { symbols } = BASES[mode];
   const btn = $lock.querySelector(`.wheel:nth-child(${index+1})`);
   if (btn) btn.textContent = symbols[digitVal];
+  $dezVal.textContent = String(value);
 }
 function bump(index){
   const btn = $lock.querySelector(`.wheel:nth-child(${index+1})`);
@@ -166,13 +189,25 @@ $btnInc.addEventListener("click", () => {
   value = increment(value, base, digits, +1);
   renderAllWheels();
 });
+$btnDec.addEventListener("click", () => {
+  const { base } = BASES[mode];
+  value = increment(value, base, digits, -1);
+  renderAllWheels();
+});
 $btnReset.addEventListener("click", () => { value = 0; renderAllWheels(); });
+function setRaetsel(on){
+  $optRaetsel.checked = on;
+  $mode.classList.toggle("hidden", on);
+  $basisQ.classList.toggle("hidden", !on);
+}
+function setDez(on){ $optDez.checked = on; $dez.classList.toggle("hidden", !on); }
+$optRaetsel.addEventListener("change", () => setRaetsel($optRaetsel.checked));
+$optDez.addEventListener("change", () => setDez($optDez.checked));
 $btnAuto.addEventListener("click", () => {
   if (autoplayId){
     clearInterval(autoplayId); autoplayId = null; $btnAuto.setAttribute("aria-pressed","false");
   } else {
-    const { base } = BASES[mode];
-    autoplayId = setInterval(() => { value = increment(value, base, digits, +1); renderAllWheels(); }, 500);
+    autoplayId = setInterval(() => { value = increment(value, BASES[mode].base, digits, +1); renderAllWheels(); }, 500);
     $btnAuto.setAttribute("aria-pressed","true");
   }
 });
@@ -182,11 +217,22 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 document.addEventListener("keydown", e => {
-  if (e.target === $digits) return;
+  if (e.target === $digits || e.target.type === "checkbox") return;
   if (e.code === "Space") { e.preventDefault(); $btnInc.click(); }
+  else if (e.key === "Backspace" || e.key === "-") { e.preventDefault(); $btnDec.click(); }
   else if (e.key.toLowerCase() === "r") { e.preventDefault(); $btnReset.click(); }
   else if (e.key.toLowerCase() === "a") { e.preventDefault(); $btnAuto.click(); }
 });
+// Voreinstellung per URL, z.B. ?basis=5&raedchen=3&raetsel=1
+(function(){
+  const q = new URLSearchParams(location.search);
+  const map = { "10":"dec", "2":"bin", "5":"b5", "8":"oct", "16":"hex" };
+  if (map[q.get("basis")]) { mode = map[q.get("basis")]; $mode.value = mode; }
+  const r = parseInt(q.get("raedchen"), 10);
+  if (r >= 1 && r <= 8) { digits = r; $digits.value = r; }
+  setRaetsel(q.get("raetsel") === "1");
+  setDez(q.get("dezimal") === "1");
+})();
 renderAllWheels();
 </script>
 </body>
